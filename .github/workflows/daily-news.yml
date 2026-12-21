@@ -1,0 +1,120 @@
+name: GTB Daily News Engine
+
+on:
+  schedule:
+    # 每天北京时间 07:30 自动执行（UTC 23:30）
+    - cron: '30 23 * * *'
+  workflow_dispatch:
+    inputs:
+      cluster:
+        description: '指定行业簇（留空 auto 则按北京时间星期自动轮换）'
+        required: false
+        default: 'auto'
+        type: choice
+        options:
+          - auto
+          - electronics_mobility
+          - hardware_machinery_building
+          - daily_goods_tableware
+          - furniture_garden_decor
+          - apparel_textile_bags
+          - toys_pets_personal_care
+          - healthcare_food
+      limit:
+        description: '本次目标产出篇数'
+        required: false
+        default: '10'
+        type: string
+      dry_run:
+        description: '仅试跑质检（不推送到 GTB 平台）'
+        required: false
+        default: false
+        type: boolean
+
+concurrency:
+  group: gtb-news-engine
+  cancel-in-progress: false
+
+jobs:
+  collect-and-publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Restore engine state (dedup & quality feedback)
+        uses: actions/cache/restore@v4
+        with:
+          path: data/state.json
+          key: gtb-news-state-${{ github.run_id }}
+          restore-keys: |
+            gtb-news-state-
+
+      - name: Validate required secrets
+        env:
+          DEEPSEEK_API_KEY: ${{ secrets.DEEPSEEK_API_KEY }}
+          GTB_API_URL: ${{ secrets.GTB_API_URL }}
+          AGENT_API_KEY: ${{ secrets.AGENT_API_KEY }}
+          IS_DRY_RUN: ${{ inputs.dry_run }}
+        run: |
+          if [ -z "$DEEPSEEK_API_KEY" ]; then
+            echo "❌ 缺少 GitHub Secret: DEEPSEEK_API_KEY"
+            exit 1
+          fi
+          if [ "$IS_DRY_RUN" != "true" ]; then
+            if [ -z "$GTB_API_URL" ] || [ -z "$AGENT_API_KEY" ]; then
+              echo "❌ 正式发布模式缺少 GitHub Secret: GTB_API_URL 或 AGENT_API_KEY"
+              exit 1
+            fi
+          fi
+
+      - name: Build TypeScript
+        run: npm run build
+
+      - name: Run GTB news pipeline
+        env:
+          DEEPSEEK_API_KEY: ${{ secrets.DEEPSEEK_API_KEY }}
+          DEEPSEEK_BASE_URL: ${{ secrets.DEEPSEEK_BASE_URL }}
+          DEEPSEEK_MODEL: ${{ secrets.DEEPSEEK_MODEL }}
+          GTB_API_URL: ${{ secrets.GTB_API_URL }}
+          AGENT_API_KEY: ${{ secrets.AGENT_API_KEY }}
+          SERPAPI_API_KEY: ${{ secrets.SERPAPI_API_KEY }}
+          JINA_API_KEY: ${{ secrets.JINA_API_KEY }}
+          DAILY_TARGET_COUNT: ${{ inputs.limit || '10' }}
+        run: |
+          ARGS=""
+          if [ "${{ inputs.cluster }}" != "" ] && [ "${{ inputs.cluster }}" != "auto" ]; then
+            ARGS="$ARGS --cluster=${{ inputs.cluster }}"
+          fi
+          if [ "${{ inputs.dry_run }}" = "true" ]; then
+            ARGS="$ARGS --dry-run"
+          fi
+          echo "Running: node dist/index.js $ARGS"
+          node dist/index.js $ARGS
+
+      - name: Save updated engine state
+        if: always() && inputs.dry_run != true
+        uses: actions/cache/save@v4
+        with:
+          path: data/state.json
+          key: gtb-news-state-${{ github.run_id }}
+
+      - name: Upload run summary artifact
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: gtb-news-run-${{ github.run_id }}
+          path: data/runs/
+          retention-days: 14
+          if-no-files-found: ignore

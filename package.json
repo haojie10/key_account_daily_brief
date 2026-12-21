@@ -1,36 +1,27 @@
 {
-  "name": "daily-retail-news",
-  "version": "0.1.0",
+  "name": "gtb-news-engine",
+  "version": "2.0.0",
   "private": true,
+  "description": "GlobalTradeBuddy 全行业自动化资讯采集与发布引擎（覆盖 7 大行业簇 54 标准品类）",
+  "type": "commonjs",
   "scripts": {
-    "dev": "next dev",
-    "build": "next build",
-    "start": "next start",
-    "lint": "eslint"
+    "build": "tsc",
+    "start": "node dist/index.js",
+    "run": "tsx src/index.ts",
+    "dry-run": "tsx src/index.ts --dry-run",
+    "health-check": "tsx src/scripts/health-check.ts",
+    "typecheck": "tsc --noEmit"
   },
   "dependencies": {
-    "@react-email/components": "^1.0.7",
-    "@react-email/render": "^2.0.4",
     "cheerio": "^1.2.0",
-    "clsx": "^2.1.1",
-    "date-fns": "^4.1.0",
-    "lucide-react": "^0.563.0",
-    "next": "16.1.6",
-    "nodemailer": "^8.0.1",
+    "dotenv": "^16.4.7",
     "openai": "^6.21.0",
-    "react": "19.2.3",
-    "react-dom": "19.2.3",
-    "tailwind-merge": "^3.4.0"
+    "rss-parser": "^3.13.0",
+    "undici": "^7.5.0"
   },
   "devDependencies": {
-    "@tailwindcss/postcss": "^4",
-    "@types/node": "^20",
-    "@types/nodemailer": "^7.0.11",
-    "@types/react": "^19",
-    "@types/react-dom": "^19",
-    "eslint": "^9",
-    "eslint-config-next": "16.1.6",
-    "tailwindcss": "^4",
-    "typescript": "^5"
+    "@types/node": "^22.0.0",
+    "tsx": "^4.19.2",
+    "typescript": "^5.7.3"
   }
 }
