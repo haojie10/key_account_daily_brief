@@ -79,16 +79,16 @@ export async function runPipeline(options: PipelineOptions = {}): Promise<RunSum
   const remoteSnapshot = await fetchRecentGtbNews(100);
   const allKnownTitles = [...store.getRecentTitles(), ...remoteSnapshot.titles];
 
-  // Step 2: AI 动态规划当日补充查询词（结合渠道种子池 + 过去 14 天质量反馈）
+  // Step 2: AI 动态规划当日补充查询词（结合渠道种子池 + 过去 14 天质量反馈，按区域配比规划 5 条）
   const feedbackSummary = store.getPlannerFeedback(cluster.channels);
   const plannedQueries = options.skipSearch
     ? []
-    : await planDailyQueries(cluster, feedbackSummary, dateStr, 4);
+    : await planDailyQueries(cluster, feedbackSummary, dateStr, 5);
 
   if (plannedQueries.length > 0) {
     console.log('[Planner] 当日动态规划查询词:');
     for (const q of plannedQueries) {
-      console.log(`  - [gl=${q.gl}] (${q.angle}) ${q.query}`);
+      console.log(`  - [gl=${q.gl}, hl=${q.hl || 'en'}] (${q.angle}) ${q.query}`);
     }
   }
 
@@ -118,8 +118,8 @@ export async function runPipeline(options: PipelineOptions = {}): Promise<RunSum
   );
   console.log(`[Dedup] 前置去重后剩余候选: ${afterPreDedup.length} 条`);
 
-  // Step 5: AI 初筛 Top 候选（多选近一倍作为抓取淘汰补位池）
-  const selectQuota = Math.max(targetCount * 2, targetCount + 6);
+  // Step 5: AI 初筛 Top 候选（多选以预留抓取淘汰与区域配额过滤的补位空间）
+  const selectQuota = Math.max(targetCount * 2 + 4, 24);
   const selectedCandidates = await selectTopCandidates(afterPreDedup, cluster, selectQuota);
   console.log(`[Selector] AI 初筛选中 ${selectedCandidates.length} 条进入正文抓取阶段`);
 
@@ -152,6 +152,11 @@ export async function runPipeline(options: PipelineOptions = {}): Promise<RunSum
     [...cluster.channels, ...CROSS_RETAIL_CORE_CHANNELS].map((c) => c.toLowerCase())
   );
 
+  // 区域硬性配额锁（默认 10 篇：北美 <= 3，欧洲 <= 4，剩余 >= 3 留给亚太/拉美/中东/全球）
+  const maxNorthAmerica = Math.max(1, Math.round(targetCount * 0.3));
+  const maxEurope = Math.max(1, Math.round(targetCount * 0.4));
+  const regionCounts: Record<string, number> = {};
+
   let writtenCount = 0;
   let passedGateCount = 0;
   let publishedSuccessCount = 0;
@@ -161,6 +166,16 @@ export async function runPipeline(options: PipelineOptions = {}): Promise<RunSum
 
   for (const scraped of validScraped) {
     if (acceptedArticles.length >= targetCount) break;
+
+    const hintRegion = scraped.candidate.regionHint;
+    if (hintRegion === '北美' && (regionCounts['北美'] || 0) >= maxNorthAmerica) {
+      console.log(`  [Quota] 跳过（北美已达上限 ${maxNorthAmerica} 篇）: ${scraped.candidate.title.slice(0, 60)}`);
+      continue;
+    }
+    if (hintRegion === '欧洲' && (regionCounts['欧洲'] || 0) >= maxEurope) {
+      console.log(`  [Quota] 跳过（欧洲已达上限 ${maxEurope} 篇）: ${scraped.candidate.title.slice(0, 60)}`);
+      continue;
+    }
 
     console.log(`\n[Writer] 深度撰写: ${scraped.candidate.title.slice(0, 70)}`);
     const { article, rejectReason } = await writeGtbArticle(scraped, cluster);
@@ -184,14 +199,25 @@ export async function runPipeline(options: PipelineOptions = {}): Promise<RunSum
     }
 
     const finalArticle = gate.article;
+    const finalRegion = finalArticle.region || '全球';
+    if (finalRegion === '北美' && (regionCounts['北美'] || 0) >= maxNorthAmerica) {
+      console.log(`  [Quota] 拦截（北美已达上限 ${maxNorthAmerica} 篇）: ${finalArticle.title}`);
+      continue;
+    }
+    if (finalRegion === '欧洲' && (regionCounts['欧洲'] || 0) >= maxEurope) {
+      console.log(`  [Quota] 拦截（欧洲已达上限 ${maxEurope} 篇）: ${finalArticle.title}`);
+      continue;
+    }
+
     passedGateCount += 1;
     batchPublishedTitles.unshift(finalArticle.title);
 
     console.log(
-      `  [Gate] 通过 ✅ | recap=${finalArticle.recap.length}字 | takeaways=${finalArticle.takeaways.length}字 | 品类=[${finalArticle.industries.join(', ')}] | 图=${finalArticle.imageUrl ? 'ok' : 'none'}`
+      `  [Gate] 通过 ✅ | 区域=${finalRegion}(${finalArticle.country}) | recap=${finalArticle.recap.length}字 | takeaways=${finalArticle.takeaways.length}字 | 品类=[${finalArticle.industries.join(', ')}] | 图=${finalArticle.imageUrl ? 'ok' : 'none'}`
     );
 
     if (dryRun) {
+      regionCounts[finalRegion] = (regionCounts[finalRegion] || 0) + 1;
       acceptedArticles.push(finalArticle);
       publishedTitles.push({
         title: finalArticle.title,
@@ -202,6 +228,7 @@ export async function runPipeline(options: PipelineOptions = {}): Promise<RunSum
 
     const pub = await publishArticleToGtb(finalArticle);
     if (pub.success) {
+      regionCounts[finalRegion] = (regionCounts[finalRegion] || 0) + 1;
       publishedSuccessCount += 1;
       acceptedArticles.push(finalArticle);
       publishedTitles.push({
@@ -280,6 +307,7 @@ export async function runPipeline(options: PipelineOptions = {}): Promise<RunSum
   const reportPath = store.saveRunSummary(summary, acceptedArticles);
   console.log('\n============================================================');
   console.log(`[Summary] 耗时 ${elapsedSec}s | 漏斗: ${JSON.stringify(summary.funnel)}`);
+  console.log(`[Summary] 区域分布: ${JSON.stringify(regionCounts)}`);
   console.log(`[Summary] 丢弃统计: ${JSON.stringify(discardReasons)}`);
   console.log(`[Summary] 运行战报已存档: ${reportPath}`);
   console.log('============================================================');

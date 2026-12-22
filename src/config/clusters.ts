@@ -28,8 +28,42 @@ export function getCategoriesByCluster(clusterId: ClusterId): string[] {
 }
 
 /**
+ * 国家代码 (gl) 到 Google News 语言与区域映射，用于多语种本土资讯采集
+ */
+export interface CountryLangConfig {
+  hl: string;
+  ceidLang: string;
+  label: string;
+  region: '北美' | '欧洲' | '亚太' | '拉美' | '中东' | '非洲' | '大洋洲';
+}
+
+export const COUNTRY_LANGUAGE_MAP: Record<string, CountryLangConfig> = {
+  us: { hl: 'en', ceidLang: 'en', label: '英语(美国)', region: '北美' },
+  ca: { hl: 'en', ceidLang: 'en', label: '英语(加拿大)', region: '北美' },
+  gb: { hl: 'en', ceidLang: 'en', label: '英语(英国)', region: '欧洲' },
+  de: { hl: 'de', ceidLang: 'de', label: '德语(德国)', region: '欧洲' },
+  fr: { hl: 'fr', ceidLang: 'fr', label: '法语(法国)', region: '欧洲' },
+  nl: { hl: 'nl', ceidLang: 'nl', label: '荷兰语(荷兰)', region: '欧洲' },
+  es: { hl: 'es', ceidLang: 'es', label: '西班牙语(西班牙)', region: '欧洲' },
+  it: { hl: 'it', ceidLang: 'it', label: '意大利语(意大利)', region: '欧洲' },
+  pl: { hl: 'pl', ceidLang: 'pl', label: '波兰语(波兰)', region: '欧洲' },
+  dk: { hl: 'da', ceidLang: 'da', label: '丹麦语(丹麦)', region: '欧洲' },
+  jp: { hl: 'ja', ceidLang: 'ja', label: '日语(日本)', region: '亚太' },
+  kr: { hl: 'ko', ceidLang: 'ko', label: '韩语(韩国)', region: '亚太' },
+  au: { hl: 'en', ceidLang: 'en', label: '英语(澳大利亚)', region: '亚太' },
+  sg: { hl: 'en', ceidLang: 'en', label: '英语(新加坡/东南亚)', region: '亚太' },
+  id: { hl: 'id', ceidLang: 'id', label: '印尼语(印尼)', region: '亚太' },
+  vn: { hl: 'vi', ceidLang: 'vi', label: '越南语(越南)', region: '亚太' },
+  th: { hl: 'th', ceidLang: 'th', label: '泰语(泰国)', region: '亚太' },
+  mx: { hl: 'es', ceidLang: 'es', label: '西班牙语(墨西哥)', region: '拉美' },
+  br: { hl: 'pt-BR', ceidLang: 'pt-419', label: '葡萄牙语(巴西)', region: '拉美' },
+  ae: { hl: 'en', ceidLang: 'en', label: '英语(阿联酋)', region: '中东' },
+  sa: { hl: 'ar', ceidLang: 'ar', label: '阿拉伯语(沙特)', region: '中东' },
+};
+
+/**
  * 综合商超 / 硬折扣巨头跨日监听 RSS 池：
- * 每天都随当日行业簇顺带扫描，保证 Walmart/Lidl/Aldi/Action/Costco/Target 等大买家重大动向当天捕获
+ * 每天都随当日行业簇顺带扫描，覆盖北美、欧洲、亚太、中东大买家动向
  */
 export const CROSS_RETAIL_RSS_FEEDS: RssFeedConfig[] = [
   {
@@ -49,6 +83,18 @@ export const CROSS_RETAIL_RSS_FEEDS: RssFeedConfig[] = [
     name: 'Grocery Gazette',
     url: 'https://www.grocerygazette.co.uk/feed/',
     regionHint: '欧洲',
+  },
+  {
+    id: 'cross_inside_retail',
+    name: 'Inside Retail',
+    url: 'https://insideretail.com.au/feed/',
+    regionHint: '亚太',
+  },
+  {
+    id: 'cross_retail_asia',
+    name: 'Retail Asia',
+    url: 'https://retailasia.com/rss.xml',
+    regionHint: '亚太',
   },
   {
     id: 'cross_supply_chain_dive',
@@ -99,6 +145,10 @@ export const CLUSTER_CONFIGS: Record<ClusterId, ClusterConfig> = {
       'Advance Auto Parts',
       'Halfords',
       'LKQ',
+      'Bic Camera',
+      'Yodobashi',
+      'JB Hi-Fi',
+      'Sharaf DG',
     ],
     rssFeeds: [
       {
@@ -112,6 +162,18 @@ export const CLUSTER_CONFIGS: Record<ClusterId, ClusterConfig> = {
         name: 'TWICE (CE & Appliances)',
         url: 'https://www.twice.com/feed',
         regionHint: '北美',
+      },
+      {
+        id: 'em_ert_uk',
+        name: 'ERT Online (UK Electrical Retail)',
+        url: 'https://www.ertonline.co.uk/feed/',
+        regionHint: '欧洲',
+      },
+      {
+        id: 'em_electrive',
+        name: 'electrive.com (EV & Mobility Europe)',
+        url: 'https://www.electrive.com/feed/',
+        regionHint: '欧洲',
       },
       {
         id: 'em_insideevs',
@@ -128,12 +190,12 @@ export const CLUSTER_CONFIGS: Record<ClusterId, ClusterConfig> = {
     ],
     seedTopics: [
       'home appliances demand & private label',
-      'EV charging & e-bike market Europe US',
+      'EV charging & e-bike market Europe US Asia',
       'auto aftermarket parts retail chain',
       'smart lighting LED commercial retrofit',
       'consumer electronics tariff & supply chain',
     ],
-    searchRegions: ['us', 'de', 'gb', 'nl'],
+    searchRegions: ['de', 'gb', 'nl', 'jp', 'au', 'ae', 'mx', 'us'],
     fallbackQueries: [
       '("Best Buy" OR "MediaMarkt" OR "Currys" OR "Coolblue") (appliances OR electronics OR sales OR expansion)',
       '("AutoZone" OR "O\'Reilly" OR "Halfords" OR "LKQ") (auto parts OR aftermarket OR supply chain)',
@@ -166,6 +228,8 @@ export const CLUSTER_CONFIGS: Record<ClusterId, ClusterConfig> = {
       'Fastenal',
       'RS Group',
       'Ferguson',
+      'Bunnings',
+      'Sodimac',
     ],
     rssFeeds: [
       {
@@ -210,9 +274,9 @@ export const CLUSTER_CONFIGS: Record<ClusterId, ClusterConfig> = {
       'electrical distributor wholesale channel',
       'MRO industrial fasteners power tools',
       'solar energy storage & grid equipment',
-      'building materials sanitary bathroom demand',
+      'Middle East & Southeast Asia infrastructure construction',
     ],
-    searchRegions: ['us', 'de', 'fr', 'gb'],
+    searchRegions: ['de', 'fr', 'gb', 'pl', 'ae', 'sa', 'au', 'mx', 'us'],
     fallbackQueries: [
       '("Home Depot" OR "Lowe\'s" OR "Leroy Merlin" OR "Kingfisher" OR "OBI") (DIY OR hardware OR tools OR earnings)',
       '("Rexel" OR "Sonepar" OR "Wesco" OR "Würth" OR "Grainger" OR "Fastenal") (electrical OR industrial OR distribution)',
@@ -246,6 +310,9 @@ export const CLUSTER_CONFIGS: Record<ClusterId, ClusterConfig> = {
       'Kmart Australia',
       'The Range',
       'Home Bargains',
+      'Daiso',
+      'Aeon',
+      'Don Quijote',
     ],
     rssFeeds: [
       {
@@ -268,12 +335,12 @@ export const CLUSTER_CONFIGS: Record<ClusterId, ClusterConfig> = {
       },
     ],
     seedTopics: [
-      'discount retailer store expansion Europe North America',
+      'discount retailer store expansion Europe North America Asia',
       'supermarket private label kitchenware household goods',
       'seasonal holiday decor party supplies retail',
       'ceramic cookware glassware retail sourcing',
     ],
-    searchRegions: ['de', 'nl', 'gb', 'us', 'pl', 'ca'],
+    searchRegions: ['de', 'nl', 'gb', 'pl', 'jp', 'au', 'sg', 'br', 'us', 'ca'],
     fallbackQueries: [
       '("Action" OR "Lidl" OR "Aldi" OR "HEMA" OR "B&M" OR "Pepco") (stores OR expansion OR retail OR sales)',
       '("Dollarama" OR "Dollar General" OR "Dollar Tree" OR "Walmart" OR "Target") (household OR kitchenware OR private label)',
@@ -299,6 +366,8 @@ export const CLUSTER_CONFIGS: Record<ClusterId, ClusterConfig> = {
       'BUT',
       'Gifi',
       'Muy Mucho',
+      'Nitori',
+      'Home Centre',
     ],
     rssFeeds: [
       {
@@ -324,9 +393,9 @@ export const CLUSTER_CONFIGS: Record<ClusterId, ClusterConfig> = {
       'furniture retail sourcing & import tariff',
       'home decor candles rugs seasonal trends',
       'outdoor patio furniture & gardening tools retail',
-      'European home furnishing chain expansion',
+      'European & APAC home furnishing chain expansion',
     ],
-    searchRegions: ['us', 'gb', 'de', 'fr', 'dk'],
+    searchRegions: ['gb', 'de', 'fr', 'dk', 'jp', 'au', 'ae', 'us'],
     fallbackQueries: [
       '("IKEA" OR "JYSK" OR "Wayfair" OR "Dunelm" OR "Maisons du Monde") (furniture OR decor OR stores OR sourcing)',
       '("Williams-Sonoma" OR "Ashley" OR "HomeGoods") (furniture OR home decor OR tariff OR sales)',
@@ -337,7 +406,7 @@ export const CLUSTER_CONFIGS: Record<ClusterId, ClusterConfig> = {
   apparel_textile_bags: {
     id: 'apparel_textile_bags',
     name: '服装纺织与鞋帽箱包',
-    dayOfWeek: 5, // 周五
+    dayOfWeek: 6, // 周六（原周五与周六对调）
     channels: [
       'Inditex',
       'Zara',
@@ -353,6 +422,9 @@ export const CLUSTER_CONFIGS: Record<ClusterId, ClusterConfig> = {
       'Macy\'s',
       'Zeeman',
       'KiK',
+      'Fast Retailing',
+      'Uniqlo',
+      'Cotton On',
     ],
     rssFeeds: [
       {
@@ -380,7 +452,7 @@ export const CLUSTER_CONFIGS: Record<ClusterId, ClusterConfig> = {
       'home textiles bedding luggage demand',
       'sportswear athleisure retail chain performance',
     ],
-    searchRegions: ['us', 'gb', 'es', 'de', 'pl'],
+    searchRegions: ['gb', 'es', 'de', 'fr', 'pl', 'jp', 'vn', 'mx', 'us'],
     fallbackQueries: [
       '("Primark" OR "H&M" OR "Inditex" OR "Kiabi" OR "Sinsay") (apparel OR stores OR supply chain OR sourcing)',
       '("TJX" OR "Ross Stores" OR "Burlington" OR "Decathlon") (footwear OR apparel OR expansion OR earnings)',
@@ -391,7 +463,7 @@ export const CLUSTER_CONFIGS: Record<ClusterId, ClusterConfig> = {
   toys_pets_personal_care: {
     id: 'toys_pets_personal_care',
     name: '玩具母婴与礼品个护',
-    dayOfWeek: 6, // 周六
+    dayOfWeek: 5, // 周五（原周六与周五大类对调）
     channels: [
       'Smyths Toys',
       'JouéClub',
@@ -410,6 +482,9 @@ export const CLUSTER_CONFIGS: Record<ClusterId, ClusterConfig> = {
       'Michaels',
       'REI',
       "Dick's Sporting Goods",
+      'Matsumoto Kiyoshi',
+      'Olive Young',
+      'Watsons',
     ],
     rssFeeds: [
       {
@@ -440,10 +515,10 @@ export const CLUSTER_CONFIGS: Record<ClusterId, ClusterConfig> = {
     seedTopics: [
       'toy safety regulation & holiday toy retail',
       'pet supplies retail chain & private label',
-      'European drugstore personal care beauty devices',
+      'European & Asian drugstore personal care beauty devices',
       'camping outdoor sporting goods & stationery retail',
     ],
-    searchRegions: ['us', 'de', 'gb', 'fr', 'au'],
+    searchRegions: ['de', 'gb', 'fr', 'jp', 'kr', 'sg', 'au', 'us'],
     fallbackQueries: [
       '("PetSmart" OR "Petco" OR "Fressnapf" OR "Arcaplanet") (pet supplies OR retail OR private label)',
       '("dm" OR "Rossmann" OR "Kruidvat" OR "Boots" OR "Normal") (personal care OR beauty OR stores)',
@@ -467,6 +542,8 @@ export const CLUSTER_CONFIGS: Record<ClusterId, ClusterConfig> = {
       'Woolworths AU',
       'Coles',
       'Shoprite',
+      'Tsuruha',
+      'Al Nahdi',
     ],
     rssFeeds: [
       {
@@ -488,7 +565,7 @@ export const CLUSTER_CONFIGS: Record<ClusterId, ClusterConfig> = {
       'US EU China tariff trade policy freight shipping',
       'global retail sourcing diversification supply chain',
     ],
-    searchRegions: ['us', 'de', 'fr', 'au'],
+    searchRegions: ['de', 'fr', 'jp', 'kr', 'au', 'br', 'ae', 'sa', 'us'],
     fallbackQueries: [
       '("CVS" OR "Walgreens" OR "Kroger" OR "Edeka" OR "REWE") (healthcare OR food OR retail OR supply chain)',
       '(medical devices OR home healthcare OR supplements) (FDA OR Europe OR import OR sourcing)',

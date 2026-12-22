@@ -34,6 +34,8 @@ export interface ClusterConfig {
 export interface PlannedQuery {
   query: string;
   gl: string;
+  /** Google News 语言代码（如 en, de, fr, ja, es, pt-BR） */
+  hl?: string;
   targetChannels: string[];
   angle: string;
 }
@@ -50,6 +52,8 @@ export interface RawCandidate {
   publishedAt?: string;
   imageUrl?: string;
   clusterId: ClusterId | 'cross_retail';
+  /** 区域提示（北美/欧洲/亚太/拉美/中东/全球等），用于配额平衡 */
+  regionHint?: string;
 }
 
 export interface ScrapedArticle {

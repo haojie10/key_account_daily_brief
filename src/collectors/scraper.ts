@@ -4,7 +4,17 @@ import { DEFAULT_BROWSER_HEADERS, httpFetch } from '../utils/http';
 
 /** 强制正文最小有效字符数：低于此阈值严禁靠 snippet 强行扩写，防止 AI 幻觉 */
 export const MIN_FULLTEXT_CHARS = 500;
+/** 中日韩等高信息密度文字的最小有效字符数 */
+export const MIN_CJK_FULLTEXT_CHARS = 260;
 const MAX_FULLTEXT_CHARS = 12000;
+
+const CJK_CHAR_REGEX = /[\u3040-\u30ff\uac00-\ud7af\u4e00-\u9fff]/;
+
+export function hasEnoughFulltext(text: string): boolean {
+  if (!text) return false;
+  const threshold = CJK_CHAR_REGEX.test(text) ? MIN_CJK_FULLTEXT_CHARS : MIN_FULLTEXT_CHARS;
+  return text.length >= threshold;
+}
 
 /** 常见付费墙或拦截提示特征 */
 const PAYWALL_MARKERS = [
@@ -104,7 +114,7 @@ async function scrapeWithCheerio(
     }
 
     // 回退到聚合所有实质性段落
-    if (rawText.length < MIN_FULLTEXT_CHARS) {
+    if (!hasEnoughFulltext(rawText)) {
       const paragraphs: string[] = [];
       $('p').each((_, el) => {
         const pText = $(el).text().replace(/\s+/g, ' ').trim();
@@ -194,7 +204,7 @@ export async function scrapeArticle(candidate: RawCandidate): Promise<ScrapedArt
     if (isValidHttpUrl(l1.ogImage)) {
       bestImage = l1.ogImage;
     }
-    if (l1.text.length >= MIN_FULLTEXT_CHARS) {
+    if (hasEnoughFulltext(l1.text)) {
       return {
         candidate,
         fullText: l1.text,
@@ -209,7 +219,7 @@ export async function scrapeArticle(candidate: RawCandidate): Promise<ScrapedArt
   if (!bestImage && isValidHttpUrl(l2.ogImage)) {
     bestImage = l2.ogImage;
   }
-  if (l2.text.length >= MIN_FULLTEXT_CHARS) {
+  if (hasEnoughFulltext(l2.text)) {
     return {
       candidate,
       fullText: l2.text,

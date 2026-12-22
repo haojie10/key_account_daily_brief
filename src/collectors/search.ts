@@ -1,4 +1,5 @@
 import Parser from 'rss-parser';
+import { COUNTRY_LANGUAGE_MAP } from '../config/clusters';
 import { ClusterId, PlannedQuery, RawCandidate } from '../types';
 import { normalizeUrl } from '../store/state-store';
 import { isWithinDays, parseDateToYmd } from '../utils/date-utils';
@@ -16,12 +17,16 @@ async function searchViaSerpApi(
   const apiKey = process.env.SERPAPI_API_KEY;
   if (!apiKey) return [];
 
+  const glLower = (planned.gl || 'us').toLowerCase();
+  const langCfg = COUNTRY_LANGUAGE_MAP[glLower];
+  const hl = planned.hl || langCfg?.hl || 'en';
+
   const params = new URLSearchParams({
     engine: 'google',
     tbm: 'nws',
     tbs: 'qdr:w',
-    hl: 'en',
-    gl: planned.gl || 'us',
+    hl,
+    gl: glLower,
     q: planned.query,
     api_key: apiKey,
   });
@@ -70,6 +75,7 @@ async function searchViaSerpApi(
         publishedAt: parseDateToYmd(dateStr),
         imageUrl,
         clusterId,
+        regionHint: langCfg?.region,
       });
     }
     return items;
@@ -86,9 +92,13 @@ async function searchViaGoogleNewsRss(
   planned: PlannedQuery,
   clusterId: ClusterId
 ): Promise<RawCandidate[]> {
-  const gl = (planned.gl || 'us').toUpperCase();
+  const glLower = (planned.gl || 'us').toLowerCase();
+  const gl = glLower.toUpperCase();
+  const langCfg = COUNTRY_LANGUAGE_MAP[glLower];
+  const hl = planned.hl || langCfg?.hl || 'en';
+  const ceidLang = langCfg?.ceidLang || 'en';
   const q = `${planned.query} when:7d`;
-  const url = `https://news.google.com/rss/search?q=${encodeURIComponent(q)}&hl=en-US&gl=${gl}&ceid=${gl}:en`;
+  const url = `https://news.google.com/rss/search?q=${encodeURIComponent(q)}&hl=${encodeURIComponent(hl)}&gl=${gl}&ceid=${gl}:${encodeURIComponent(ceidLang)}`;
 
   try {
     const res = await httpFetch(url, {
@@ -134,6 +144,7 @@ async function searchViaGoogleNewsRss(
         originType: 'google_news_rss',
         publishedAt: parseDateToYmd(rawDate),
         clusterId,
+        regionHint: langCfg?.region,
       });
     }
     return items;

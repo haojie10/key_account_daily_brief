@@ -94,6 +94,7 @@ export async function fetchSingleRssFeed(
         publishedAt: parseDateToYmd(rawDate),
         imageUrl: extractImageFromRssItem(rawItem as unknown as Record<string, unknown>),
         clusterId,
+        regionHint: feed.regionHint,
       });
 
       if (results.length >= maxItemsPerFeed) break;
