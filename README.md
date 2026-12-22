@@ -42,8 +42,8 @@ node dist/index.js
    - `GTB_API_URL`：GTB 平台地址（如 `https://your-gtb-domain.com`）
    - `AGENT_API_KEY`：GTB `/api/agent/publish` 鉴权密钥
    - （可选：`JINA_API_KEY`、`SERPAPI_API_KEY`、`DEEPSEEK_BASE_URL`）
-2. 每天 **北京时间 07:30**（UTC `23:30`）自动按星期轮换 7 大行业簇并直推 GTB；`data/state.json` 通过 Actions Cache 自动跨天持久化，叠加 GTB `/api/news` 双重去重。
-3. 随时可在 GitHub **Actions → GTB Daily News Engine → Run workflow** 手动选择任意行业簇、条数或开启 `dry_run` 试跑；每次运行战报自动归档为 Artifact 保留 14 天。
+2. 由轻量服务器 `crontab` 每天 **北京时间 07:30** 准时调用 GitHub `workflow_dispatch` 接口触发执行（避开 GitHub 免费 `schedule` 高峰期漏触发问题），按星期轮换 7 大行业簇并直推 GTB；`data/state.json` 通过 Actions Cache 自动跨天持久化，叠加 GTB `/api/news` 双重去重。
+3. 也可随时在 GitHub **Actions → GTB Daily News Engine → Run workflow** 手动选择任意行业簇、条数或开启 `dry_run` 试跑；每次运行战报自动归档为 Artifact 保留 14 天。
 
 ## 备选部署：Linux 服务器定时调度（需海外网络或代理）
 
