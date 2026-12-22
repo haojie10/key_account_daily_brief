@@ -1,6 +1,7 @@
 import { GtbNewsArticle } from '../types';
 import { normalizeUrl } from '../store/state-store';
 import { httpFetch } from '../utils/http';
+import { stripEmojis } from '../quality/gate';
 
 function escapeHtmlAttr(value: string): string {
   return value
@@ -11,38 +12,45 @@ function escapeHtmlAttr(value: string): string {
 }
 
 /**
- * 组装 GTB 平台标准四段式 HTML（完全对齐 raw-to-gtb-news / publish-news.js 规范）
- * 注意：正文中的首个 <a href="..."> 会被 GTB 服务端提取为 news.source_url
+ * 组装 GTB 平台标准四段式语义 HTML（零 Emoji、无内联样式，完全由平台 .news-content 样式接管）
+ * 注意：正文中的首个 <a href="..."> 会被 GTB 服务端提取为 news.source_url；
+ *       使用 <blockquote> 包裹实操启示，以穿透平台 XSS 白名单并触发专属高亮框样式。
  */
 export function buildGtbArticleHtml(item: GtbNewsArticle): string {
+  const title = stripEmojis(item.title);
+  const recap = stripEmojis(item.recap);
+  const takeaways = stripEmojis(item.takeaways);
+  const sourceName = stripEmojis(item.source_name || '点击查阅海外媒体报道原文');
+
   const imgTag = item.imageUrl
-    ? `<p><img src="${escapeHtmlAttr(item.imageUrl)}" alt="${escapeHtmlAttr(item.title)}" style="max-width:100%; border-radius:8px; margin-bottom:20px;" /></p>`
+    ? `<p><img src="${escapeHtmlAttr(item.imageUrl)}" alt="${escapeHtmlAttr(title)}" /></p>`
     : '';
 
   const highlightsHtml = item.highlights
-    .map((h) => `<li style="line-height: 1.7; margin-bottom: 6px;">${h}</li>`)
+    .map((h) => stripEmojis(h))
+    .filter(Boolean)
+    .map((h) => `<li>${h}</li>`)
     .join('');
 
   return `
-<div class="gtb-news-article">
+<article>
   ${imgTag}
-  <h3>📌 核心事实深度解构 (Recap)</h3>
-  <p style="line-height: 1.8; color: var(--color-text); font-size: 1.05rem;">${item.recap}</p>
+  <h3>核心事实深度解构</h3>
+  <p>${recap}</p>
 
-  <h3>📊 关键数据与事实亮点 (Highlights)</h3>
+  <h3>关键数据与事实亮点</h3>
   <ul>
     ${highlightsHtml}
   </ul>
 
-  <div style="background: rgba(255, 100, 30, 0.04); border-left: 4px solid var(--color-accent, #ff641e); padding: 16px 20px; border-radius: 4px; margin: 24px 0;">
-    <h4 style="margin: 0 0 8px 0; color: var(--color-accent, #ff641e);">💡 中国外贸工厂与供应链实操启示 (Takeaways)</h4>
-    <p style="margin: 0; line-height: 1.7; font-size: 0.95rem;">${item.takeaways}</p>
-  </div>
+  <blockquote>
+    <h4>中国外贸工厂与供应链实操启示</h4>
+    <p>${takeaways}</p>
+  </blockquote>
 
-  <p style="font-size: 0.85rem; color: #888; margin-top: 24px;">
-    🔗 权威新闻来源：<a href="${escapeHtmlAttr(item.source_url)}" target="_blank" rel="noopener noreferrer" style="color: var(--color-accent, #ff641e); text-decoration: underline;">${item.source_name || '点击查阅海外媒体报道原文'} ↗</a>
-  </p>
-</div>`.trim();
+  <hr />
+  <p>权威新闻来源：<a href="${escapeHtmlAttr(item.source_url)}" target="_blank" rel="noopener noreferrer">${sourceName}</a></p>
+</article>`.trim();
 }
 
 export interface RemoteDedupSnapshot {
@@ -113,10 +121,12 @@ export async function publishArticleToGtb(item: GtbNewsArticle): Promise<Publish
     };
   }
 
+  const cleanTitle = stripEmojis(item.title);
+  const cleanRecap = stripEmojis(item.recap);
   const payload = {
     type: 'article',
-    title: item.title,
-    summary: item.recap.slice(0, 160) + (item.recap.length > 160 ? '...' : ''),
+    title: cleanTitle,
+    summary: cleanRecap.slice(0, 160) + (cleanRecap.length > 160 ? '...' : ''),
     contentHtml: buildGtbArticleHtml(item),
     region: item.region || '全球',
     country: item.country || '',

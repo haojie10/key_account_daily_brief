@@ -13,6 +13,19 @@ const MIN_RECAP_CHARS = 320;
 const MIN_TAKEAWAYS_CHARS = 110;
 const MIN_HIGHLIGHTS_COUNT = 3;
 
+/** 匹配主流 Emoji（含国旗、键帽与 ZWJ 序列），显式保留商标/版权符号（© ® ™）及数字标点 */
+const EMOJI_REGEX =
+  /(?:[0-9#*]\uFE0F?\u20E3|[\u{1F1E6}-\u{1F1FF}]{2}|(?!\u00A9|\u00AE|\u2122)[\p{Extended_Pictographic}](?:[\u{1F3FB}-\u{1F3FF}]|\uFE0F|\u200D(?!\u00A9|\u00AE|\u2122)[\p{Extended_Pictographic}])*|[\uFE0F\u20E3])/gu;
+
+/** 清洗文本中的 Emoji 并收拢多余空格，确保入库内容零 Emoji */
+export function stripEmojis(text: string): string {
+  if (!text) return '';
+  return text
+    .replace(EMOJI_REGEX, '')
+    .replace(/[ \t]{2,}/g, ' ')
+    .trim();
+}
+
 /** 若模型返回的非标词与 54 品类存在包含/关键词关系，尝试映射为标准品类 */
 function mapToStandardCategories(rawIndustries: string[], fallbackText: string): string[] {
   const matched = new Set<string>();
@@ -62,7 +75,13 @@ export async function runQualityGate(
   article: GtbNewsArticle,
   existingTitles: string[]
 ): Promise<GateResult> {
-  if (!article.title || article.title.length < 8) {
+  // 先剥离模型偶发输出的 Emoji，再进行字数与去重校验
+  const cleanTitle = stripEmojis(article.title);
+  const cleanRecap = stripEmojis(article.recap);
+  const cleanTakeaways = stripEmojis(article.takeaways);
+  const cleanHighlights = article.highlights.map((h) => stripEmojis(h)).filter(Boolean);
+
+  if (!cleanTitle || cleanTitle.length < 8) {
     return { passed: false, reason: 'title_too_short' };
   }
 
@@ -70,29 +89,29 @@ export async function runQualityGate(
     return { passed: false, reason: 'invalid_source_url' };
   }
 
-  if (article.recap.length < MIN_RECAP_CHARS) {
-    return { passed: false, reason: `recap_too_short(${article.recap.length})` };
+  if (cleanRecap.length < MIN_RECAP_CHARS) {
+    return { passed: false, reason: `recap_too_short(${cleanRecap.length})` };
   }
 
-  if (article.takeaways.length < MIN_TAKEAWAYS_CHARS) {
-    return { passed: false, reason: `takeaways_too_short(${article.takeaways.length})` };
+  if (cleanTakeaways.length < MIN_TAKEAWAYS_CHARS) {
+    return { passed: false, reason: `takeaways_too_short(${cleanTakeaways.length})` };
   }
 
-  if (article.highlights.length < MIN_HIGHLIGHTS_COUNT) {
-    return { passed: false, reason: `highlights_too_few(${article.highlights.length})` };
+  if (cleanHighlights.length < MIN_HIGHLIGHTS_COUNT) {
+    return { passed: false, reason: `highlights_too_few(${cleanHighlights.length})` };
   }
 
   // 严格清洗并校验 54 标准品类
   const validIndustries = mapToStandardCategories(
     article.industries,
-    `${article.title} ${article.recap}`
+    `${cleanTitle} ${cleanRecap}`
   );
   if (validIndustries.length === 0) {
     return { passed: false, reason: 'no_valid_standard_category' };
   }
 
   // 中文标题跨天 & 同批去重
-  const dupCheck = isSimilarToAny(article.title, existingTitles, 0.45);
+  const dupCheck = isSimilarToAny(cleanTitle, existingTitles, 0.45);
   if (dupCheck.duplicate) {
     return {
       passed: false,
@@ -105,6 +124,10 @@ export async function runQualityGate(
 
   const sanitized: GtbNewsArticle = {
     ...article,
+    title: cleanTitle,
+    recap: cleanRecap,
+    highlights: cleanHighlights,
+    takeaways: cleanTakeaways,
     industries: validIndustries,
     industry: validIndustries[0],
     imageUrl: verifiedImage,

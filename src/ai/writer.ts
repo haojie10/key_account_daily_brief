@@ -59,6 +59,7 @@ ${ALL_54_CATEGORY_NAMES.join('、')}
    - country：主国家中文名（如 "美国"、"德国"、"英国"、"法国"、"荷兰"、"波兰"、"加拿大"、"全球"）；
    - countries：涉及国家中文名数组（1~4 个）。
 9. companies：新闻涉及的核心企业、零售商、分销商或品牌名称数组（优先英文原名，如 ["Home Depot", "Rexel"]）。
+10. 零 Emoji 与克制文风：title、recap、highlights、takeaways 严禁出现任何 Emoji、颜文字或装饰性图标符号，保持严肃商业媒体与产业研报的客观克制文风。
 
 请返回严格 JSON：
 {
